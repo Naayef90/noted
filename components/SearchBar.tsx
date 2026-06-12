@@ -1,10 +1,10 @@
 import React from 'react';
-import { View, TextInput, StyleSheet } from 'react-native';
+import { View, TextInput, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../hooks/useTheme';
-import { spacing, borderRadius } from '../constants/theme';
+import { spacing, radius, fontSizes, colors } from '../constants/theme';
 import { useSettingsStore } from '../store/settingsStore';
-import { fontSizes } from '../constants/theme';
+import { useT } from '../utils/i18n';
 
 interface SearchBarProps {
   value: string;
@@ -12,28 +12,35 @@ interface SearchBarProps {
   placeholder?: string;
 }
 
-export function SearchBar({ value, onChangeText, placeholder = 'Search notes...' }: SearchBarProps) {
+export function SearchBar({ value, onChangeText, placeholder }: SearchBarProps) {
   const theme = useTheme();
   const fontSize = useSettingsStore((s) => s.fontSize);
   const fs = fontSizes[fontSize];
+  const t = useT();
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.backgroundSecondary }]}>
-      <Ionicons name="search" size={18} color={theme.textTertiary} style={styles.icon} />
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: theme.isDark ? 'rgba(255,255,255,0.08)' : colors.searchBackground,
+          borderColor: theme.isDark ? 'rgba(255,255,255,0.12)' : colors.searchBorder,
+        },
+      ]}
+    >
+      <Ionicons name="search" size={17} color={theme.textTertiary} style={styles.icon} />
       <TextInput
-        style={[styles.input, { color: theme.textPrimary, fontSize: fs.body }]}
+        style={[styles.input, { color: theme.textPrimary, fontSize: fs.base, fontFamily: 'Sora_400Regular' }]}
         value={value}
         onChangeText={onChangeText}
-        placeholder={placeholder}
+        placeholder={placeholder ?? t('searchPlaceholder')}
         placeholderTextColor={theme.textTertiary}
+        returnKeyType="search"
       />
       {value.length > 0 && (
-        <Ionicons
-          name="close-circle"
-          size={18}
-          color={theme.textTertiary}
-          onPress={() => onChangeText('')}
-        />
+        <TouchableOpacity onPress={() => onChangeText('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <Ionicons name="close-circle" size={17} color={theme.textTertiary} />
+        </TouchableOpacity>
       )}
     </View>
   );
@@ -43,9 +50,10 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: borderRadius.md,
-    paddingHorizontal: spacing.md,
-    height: 44,
+    borderRadius: radius.button,
+    borderWidth: 1,
+    paddingHorizontal: spacing.lg,
+    height: 46,
     marginHorizontal: spacing.lg,
     marginBottom: spacing.md,
   },

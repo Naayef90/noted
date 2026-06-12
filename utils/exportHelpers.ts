@@ -36,34 +36,31 @@ export async function shareAsPDF(note: Note): Promise<void> {
 }
 
 export async function exportAllNotesAsZip(notes: Note[]): Promise<void> {
-  const exportDir = FileSystem.cacheDirectory + 'export/';
-  const dirInfo = await FileSystem.getInfoAsync(exportDir);
-  if (dirInfo.exists) {
-    await FileSystem.deleteAsync(exportDir, { idempotent: true });
-  }
-  await FileSystem.makeDirectoryAsync(exportDir, { intermediates: true });
+  if (notes.length === 0) return;
+
+  const lines: string[] = [
+    'Noted Export',
+    `Exported: ${new Date().toLocaleString()}`,
+    `Total notes: ${notes.length}`,
+    '='.repeat(60),
+    '',
+  ];
 
   for (const note of notes) {
-    const sanitizedTitle = note.title.replace(/[^a-zA-Z0-9]/g, '_');
-    const textContent = `${note.title}\n\n${note.transcript}`;
-    await FileSystem.writeAsStringAsync(
-      exportDir + sanitizedTitle + '.txt',
-      textContent
-    );
-
-    if (note.audio_path) {
-      try {
-        await FileSystem.copyAsync({
-          from: note.audio_path,
-          to: exportDir + sanitizedTitle + '.m4a',
-        });
-      } catch (e) {
-        console.error('Failed to copy audio for', note.title);
-      }
-    }
+    lines.push(`TITLE: ${note.title}`);
+    lines.push(`DATE:  ${new Date(note.created_at).toLocaleString()}`);
+    lines.push(`DURATION: ${note.duration_seconds}s`);
+    lines.push('');
+    lines.push(note.transcript || '(no transcript)');
+    lines.push('');
+    lines.push('-'.repeat(60));
+    lines.push('');
   }
 
+  const filePath = `${FileSystem.cacheDirectory}noted_export.txt`;
+  await FileSystem.writeAsStringAsync(filePath, lines.join('\n'));
+
   if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(exportDir, { mimeType: 'application/zip' });
+    await Sharing.shareAsync(filePath, { mimeType: 'text/plain', UTI: 'public.plain-text' });
   }
 }

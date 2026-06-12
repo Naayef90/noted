@@ -1,15 +1,10 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  Modal,
-  StyleSheet,
-  Dimensions,
-} from 'react-native';
+import { View, Text, TouchableOpacity, Modal, StyleSheet, Dimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing, borderRadius } from '../constants/theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { colors, spacing, radius } from '../constants/theme';
 import { usePremium } from '../hooks/usePremium';
+import { useT, TranslationKey } from '../utils/i18n';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -18,62 +13,67 @@ interface UpgradeModalProps {
   onClose: () => void;
 }
 
+const FEATURE_KEYS: TranslationKey[] = [
+  'featUnlimited',
+  'featNoAds',
+  'featExportZip',
+  'featLifetime',
+];
+
 export function UpgradeModal({ visible, onClose }: UpgradeModalProps) {
   const { purchasePremium, isLoading } = usePremium();
+  const t = useT();
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
-    >
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.backdrop}>
-        <View style={styles.modal}>
-          <TouchableOpacity style={styles.closeButton} onPress={onClose}>
-            <Ionicons name="close" size={24} color={colors.textSecondary} />
+        <View style={styles.sheet}>
+          <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
+            <Ionicons name="close" size={22} color={colors.textTertiary} />
           </TouchableOpacity>
 
-          <View style={styles.iconContainer}>
-            <Ionicons name="star" size={48} color={colors.primary} />
-          </View>
+          {/* Icon */}
+          <LinearGradient
+            colors={colors.primaryGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.iconCircle}
+          >
+            <Ionicons name="star" size={30} color="#FFF" />
+          </LinearGradient>
 
-          <Text style={styles.title}>Upgrade to Premium</Text>
-          <Text style={styles.subtitle}>
-            Unlock unlimited notes and remove ads forever with a one-time purchase.
-          </Text>
+          <Text style={styles.title}>{t('upgradeToPremium')}</Text>
+          <Text style={styles.subtitle}>{t('upgradeSubtitle')}</Text>
 
-          <View style={styles.features}>
-            <View style={styles.feature}>
-              <Ionicons name="checkmark-circle" size={20} color={colors.success} />
-              <Text style={styles.featureText}>Unlimited notes</Text>
-            </View>
-            <View style={styles.feature}>
-              <Ionicons name="checkmark-circle" size={20} color={colors.success} />
-              <Text style={styles.featureText}>No ads</Text>
-            </View>
-            <View style={styles.feature}>
-              <Ionicons name="checkmark-circle" size={20} color={colors.success} />
-              <Text style={styles.featureText}>Export all as zip</Text>
-            </View>
-            <View style={styles.feature}>
-              <Ionicons name="checkmark-circle" size={20} color={colors.success} />
-              <Text style={styles.featureText}>One-time purchase, lifetime access</Text>
-            </View>
+          <View style={styles.featureList}>
+            {FEATURE_KEYS.map((f) => (
+              <View key={f} style={styles.featureRow}>
+                <View style={styles.checkCircle}>
+                  <Ionicons name="checkmark" size={12} color="#FFF" />
+                </View>
+                <Text style={styles.featureText}>{t(f)}</Text>
+              </View>
+            ))}
           </View>
 
           <TouchableOpacity
-            style={[styles.upgradeButton, isLoading && styles.disabledButton]}
             onPress={purchasePremium}
             disabled={isLoading}
+            activeOpacity={0.85}
+            style={styles.ctaWrapper}
           >
-            <Text style={styles.upgradeButtonText}>
-              {isLoading ? 'Loading...' : 'Upgrade Now'}
-            </Text>
+            <LinearGradient
+              colors={colors.primaryGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={[styles.cta, isLoading && styles.ctaDisabled]}
+            >
+              <Text style={styles.ctaText}>{isLoading ? t('loading') : t('upgradeNow')}</Text>
+            </LinearGradient>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.restoreButton} onPress={() => {}}>
-            <Text style={styles.restoreText}>Restore Purchase</Text>
+          <TouchableOpacity style={styles.restoreBtn} onPress={() => {}}>
+            <Text style={styles.restoreText}>{t('restorePurchase')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -84,79 +84,93 @@ export function UpgradeModal({ visible, onClose }: UpgradeModalProps) {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(0,0,0,0.45)',
     justifyContent: 'flex-end',
   },
-  modal: {
+  sheet: {
     backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: borderRadius.xxl,
-    borderTopRightRadius: borderRadius.xxl,
+    borderTopLeftRadius: radius.modal,
+    borderTopRightRadius: radius.modal,
     padding: spacing.xxl,
-    paddingBottom: spacing.xxxl + 20,
-    minHeight: SCREEN_HEIGHT * 0.6,
+    paddingBottom: spacing.xxxl + 16,
+    minHeight: SCREEN_HEIGHT * 0.58,
+    alignItems: 'center',
   },
-  closeButton: {
+  closeBtn: {
     alignSelf: 'flex-end',
     padding: spacing.sm,
+    marginBottom: spacing.sm,
   },
-  iconContainer: {
-    alignSelf: 'center',
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: colors.backgroundSecondaryLight,
+  iconCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: spacing.lg,
   },
   title: {
-    fontSize: 24,
-    fontWeight: '700',
+    fontSize: 22,
+    fontFamily: 'Sora_700Bold',
     color: colors.textPrimary,
-    textAlign: 'center',
     marginBottom: spacing.sm,
+    textAlign: 'center',
   },
   subtitle: {
     fontSize: 14,
+    fontFamily: 'Sora_400Regular',
     color: colors.textSecondary,
     textAlign: 'center',
+    lineHeight: 21,
     marginBottom: spacing.xxl,
-    lineHeight: 20,
   },
-  features: {
+  featureList: {
+    width: '100%',
     gap: spacing.md,
     marginBottom: spacing.xxl,
   },
-  feature: {
+  featureRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.md,
+  },
+  checkCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   featureText: {
     fontSize: 14,
+    fontFamily: 'Sora_400Regular',
     color: colors.textPrimary,
   },
-  upgradeButton: {
-    backgroundColor: colors.primary,
+  ctaWrapper: {
+    width: '100%',
+    borderRadius: radius.button,
+    overflow: 'hidden',
+    marginBottom: spacing.md,
+  },
+  cta: {
     paddingVertical: spacing.lg,
-    borderRadius: borderRadius.md,
     alignItems: 'center',
   },
-  disabledButton: {
+  ctaDisabled: {
     opacity: 0.6,
   },
-  upgradeButtonText: {
-    color: '#FFFFFF',
+  ctaText: {
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Sora_700Bold',
+    color: '#FFFFFF',
   },
-  restoreButton: {
-    alignItems: 'center',
-    paddingVertical: spacing.md,
-    marginTop: spacing.sm,
+  restoreBtn: {
+    paddingVertical: spacing.sm,
   },
   restoreText: {
-    color: colors.textSecondary,
-    fontSize: 14,
+    fontSize: 13,
+    fontFamily: 'Sora_400Regular',
+    color: colors.textTertiary,
   },
 });

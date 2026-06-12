@@ -5,30 +5,69 @@ import { ensureAudioDir, getAudioPath } from '../utils/fileHelpers';
 
 export function useAudio() {
   const [recording, setRecording] = useState<Audio.Recording | null>(null);
-  const [sound, setSound] = useState<Audio.Sound | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [recordingDuration, setRecordingDuration] = useState(0);
   const [playbackPosition, setPlaybackPosition] = useState(0);
   const [playbackDuration, setPlaybackDuration] = useState(0);
+
   const durationTimerRef = useRef<NodeJS.Timeout | null>(null);
   const positionTimerRef = useRef<NodeJS.Timeout | null>(null);
+  // Use a ref so async callbacks always see the current sound instance
+  const soundRef = useRef<Audio.Sound | null>(null);
+
+  const clearPositionTimer = useCallback(() => {
+    if (positionTimerRef.current) {
+      clearInterval(positionTimerRef.current);
+      positionTimerRef.current = null;
+    }
+  }, []);
+
+  const unloadCurrentSound = useCallback(async () => {
+    clearPositionTimer();
+    if (soundRef.current) {
+      const s = soundRef.current;
+      soundRef.current = null;
+      try {
+        await s.unloadAsync();
+      } catch {
+        // Already unloaded — ignore
+      }
+    }
+  }, [clearPositionTimer]);
 
   const startRecording = useCallback(async (): Promise<string | null> => {
     try {
-      await Audio.requestPermissionsAsync();
+      const { granted } = await Audio.requestPermissionsAsync();
+      if (!granted) return null;
+
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: true,
         playsInSilentModeIOS: true,
       });
 
-      const { recording: newRecording } = await Audio.Recording.createAsync(
-        Audio.RecordingOptionsPresets.HIGH_QUALITY
-      );
+      const { recording: newRecording } = await Audio.Recording.createAsync({
+        android: {
+          extension: '.m4a',
+          outputFormat: 2,
+          audioEncoder: 3,
+          sampleRate: 16000,
+          numberOfChannels: 1,
+          bitRate: 128000,
+        },
+        ios: {
+          extension: '.m4a',
+          outputFormat: 'aac ',
+          audioQuality: 127,
+          sampleRate: 16000,
+          numberOfChannels: 1,
+          bitRate: 128000,
+        },
+        web: {},
+      });
       setRecording(newRecording);
       setIsRecording(true);
 
-      // Start duration timer
       const startTime = Date.now();
       durationTimerRef.current = setInterval(() => {
         setRecordingDuration(Math.floor((Date.now() - startTime) / 1000));
@@ -48,6 +87,7 @@ export function useAudio() {
       setIsRecording(false);
       if (durationTimerRef.current) {
         clearInterval(durationTimerRef.current);
+        durationTimerRef.current = null;
       }
 
       await recording.stopAndUnloadAsync();
@@ -55,7 +95,7 @@ export function useAudio() {
       setRecording(null);
 
       if (uri) {
-        const audioDir = await ensureAudioDir();
+        await ensureAudioDir();
         const noteId = Date.now().toString();
         const destPath = getAudioPath(noteId);
         await FileSystem.moveAsync({ from: uri, to: destPath });
@@ -74,6 +114,7 @@ export function useAudio() {
       setIsRecording(false);
       if (durationTimerRef.current) {
         clearInterval(durationTimerRef.current);
+        durationTimerRef.current = null;
       }
       await recording.stopAndUnloadAsync();
       setRecording(null);
@@ -85,77 +126,69 @@ export function useAudio() {
 
   const playAudio = useCallback(async (audioPath: string) => {
     try {
-      if (sound) {
-        await sound.unloadAsync();
-      }
+      await unloadCurrentSound();
+
       const { sound: newSound } = await Audio.Sound.createAsync(
         { uri: audioPath },
         { shouldPlay: true }
       );
-      setSound(newSound);
+      soundRef.current = newSound;
       setIsPlaying(true);
+      setPlaybackPosition(0);
 
-      const status = await newSound.getStatusAsync();
-      if (status.isLoaded) {
-        setPlaybackDuration(status.durationMillis || 0);
+      const initialStatus = await newSound.getStatusAsync();
+      if (initialStatus.isLoaded) {
+        setPlaybackDuration(initialStatus.durationMillis ?? 0);
       }
 
-      positionTimerRef.current = setInterval(async () => {
-        const status = await newSound.getStatusAsync();
+      newSound.setOnPlaybackStatusUpdate((status) => {
+        // Guard: only act if this sound is still the active one
+        if (soundRef.current !== newSound) return;
         if (status.isLoaded) {
-          setPlaybackPosition(status.positionMillis || 0);
+          setPlaybackPosition(status.positionMillis ?? 0);
           if (status.didJustFinish) {
             setIsPlaying(false);
             setPlaybackPosition(0);
-            if (positionTimerRef.current) {
-              clearInterval(positionTimerRef.current);
-            }
-          }
-        }
-      }, 100);
-
-      newSound.setOnPlaybackStatusUpdate((status) => {
-        if (status.isLoaded && status.didJustFinish) {
-          setIsPlaying(false);
-          setPlaybackPosition(0);
-          if (positionTimerRef.current) {
-            clearInterval(positionTimerRef.current);
           }
         }
       });
     } catch (err) {
       console.error('Failed to play audio:', err);
     }
-  }, [sound]);
+  }, [unloadCurrentSound]);
 
   const pauseAudio = useCallback(async () => {
-    if (sound) {
-      await sound.pauseAsync();
-      setIsPlaying(false);
-      if (positionTimerRef.current) {
-        clearInterval(positionTimerRef.current);
+    if (soundRef.current) {
+      try {
+        await soundRef.current.pauseAsync();
+      } catch {
+        // Sound may have been unloaded
       }
+      setIsPlaying(false);
     }
-  }, [sound]);
+  }, []);
 
   const seekAudio = useCallback(async (positionMillis: number) => {
-    if (sound) {
-      await sound.setPositionAsync(positionMillis);
-      setPlaybackPosition(positionMillis);
+    if (soundRef.current) {
+      try {
+        await soundRef.current.setPositionAsync(positionMillis);
+        setPlaybackPosition(positionMillis);
+      } catch {
+        // Sound may have been unloaded
+      }
     }
-  }, [sound]);
+  }, []);
 
   const cleanup = useCallback(async () => {
-    if (sound) {
-      await sound.unloadAsync();
-    }
     if (durationTimerRef.current) {
       clearInterval(durationTimerRef.current);
+      durationTimerRef.current = null;
     }
-    if (positionTimerRef.current) {
-      clearInterval(positionTimerRef.current);
-    }
-  }, [sound]);
+    await unloadCurrentSound();
+    setIsPlaying(false);
+    setPlaybackPosition(0);
+    setPlaybackDuration(0);
+  }, [unloadCurrentSound]);
 
   return {
     isRecording,

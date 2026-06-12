@@ -2,55 +2,55 @@ import React, { useEffect, useState } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
-import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
+import { Platform } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useFonts, Sora_400Regular, Sora_600SemiBold, Sora_700Bold } from '@expo-google-fonts/sora';
 import { useSettingsStore } from '../store/settingsStore';
 import { useTheme } from '../hooks/useTheme';
-import { colors, spacing } from '../constants/theme';
 import { ensureAudioDir } from '../utils/fileHelpers';
+import { refreshWidgets } from '../widget/refreshWidgets';
 
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  const { loadSettings, theme: themeSetting } = useSettingsStore();
+  const { loadSettings } = useSettingsStore();
   const theme = useTheme();
   const [isReady, setIsReady] = useState(false);
+
+  const [fontsLoaded] = useFonts({ Sora_400Regular, Sora_600SemiBold, Sora_700Bold });
 
   useEffect(() => {
     async function init() {
       await loadSettings();
       await ensureAudioDir();
+      refreshWidgets();
 
-      // Initialize RevenueCat
       try {
         const Purchases = require('react-native-purchases').default;
-        const { Platform } = require('react-native');
         const apiKey = Platform.select({
           android: process.env.EXPO_PUBLIC_REVENUECAT_ANDROID,
           ios: process.env.EXPO_PUBLIC_REVENUECAT_IOS,
         });
-        if (apiKey) {
-          Purchases.configure({ apiKey });
-        }
+        // Real RevenueCat keys are prefixed goog_/appl_ — skip placeholders from .env
+        const isValidKey = !!apiKey && /^(goog_|appl_)/.test(apiKey);
+        if (isValidKey) Purchases.configure({ apiKey });
       } catch (e) {
-        console.error('RevenueCat init failed:', e);
+        // RevenueCat optional
       }
 
       setIsReady(true);
-      SplashScreen.hideAsync();
     }
     init();
   }, []);
 
-  if (!isReady) {
-    return (
-      <View style={[styles.loading, { backgroundColor: theme.background }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
-  }
+  useEffect(() => {
+    if (isReady && fontsLoaded) {
+      SplashScreen.hideAsync();
+    }
+  }, [isReady, fontsLoaded]);
 
   return (
-    <>
+    <GestureHandlerRootView style={{ flex: 1 }}>
       <StatusBar style={theme.isDark ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
@@ -62,22 +62,11 @@ export default function RootLayout() {
         <Stack.Screen name="index" />
         <Stack.Screen
           name="record"
-          options={{
-            animation: 'slide_from_bottom',
-            presentation: 'fullScreenModal',
-          }}
+          options={{ animation: 'slide_from_bottom', presentation: 'fullScreenModal' }}
         />
         <Stack.Screen name="note/[id]" />
         <Stack.Screen name="settings" />
       </Stack>
-    </>
+    </GestureHandlerRootView>
   );
 }
-
-const styles = StyleSheet.create({
-  loading: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-});

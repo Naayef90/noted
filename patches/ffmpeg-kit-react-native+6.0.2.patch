@@ -1,0 +1,13 @@
+diff --git a/node_modules/ffmpeg-kit-react-native/android/build.gradle b/node_modules/ffmpeg-kit-react-native/android/build.gradle
+index 2909280..a546054 100644
+--- a/node_modules/ffmpeg-kit-react-native/android/build.gradle
++++ b/node_modules/ffmpeg-kit-react-native/android/build.gradle
+@@ -125,5 +125,7 @@ repositories {
+ 
+ dependencies {
+   api 'com.facebook.react:react-native:+'
+-  implementation 'com.arthenica:ffmpeg-kit-' + safePackageName(safeExtGet('ffmpegKitPackage', 'https')) + ':' + safePackageVersion(safeExtGet('ffmpegKitPackage', 'https'))
++  // ffmpeg-kit retired from Maven (Jan 2025) — use locally bundled AAR from android/libs
++  compileOnly(name: 'ffmpeg-kit-full-gpl', ext: 'aar')
++  implementation 'com.arthenica:smart-exception-java:0.2.1'
+ }

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   StyleSheet,
   Alert,
-  Dimensions,
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,36 +22,21 @@ import { UpgradeModal } from '../components/UpgradeModal';
 import { colors, spacing } from '../constants/theme';
 import { FREE_NOTE_LIMIT } from '../constants/config';
 import { Note } from '../types';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+import { useT } from '../utils/i18n';
 
 export default function NotesScreen() {
   const theme = useTheme();
-  const {
-    notes,
-    isLoading,
-    searchQuery,
-    search,
-    setSearchQuery,
-    removeNote,
-    togglePin,
-    getCount,
-  } = useNotes();
-  const { isRecording, isPlaying, playAudio, pauseAudio } = useAudio();
+  const { notes, isLoading, searchQuery, search, setSearchQuery, removeNote, togglePin, getCount } = useNotes();
+  const { isPlaying, playAudio, pauseAudio } = useAudio();
   const isPremium = useSettingsStore((s) => s.isPremium);
-  const fontSize = useSettingsStore((s) => s.fontSize);
+  const t = useT();
   const [showUpgrade, setShowUpgrade] = useState(false);
   const [currentNoteCount, setCurrentNoteCount] = useState(0);
   const [playingNoteId, setPlayingNoteId] = useState<string | null>(null);
 
   useEffect(() => {
-    loadNoteCount();
+    getCount().then(setCurrentNoteCount);
   }, [notes]);
-
-  async function loadNoteCount() {
-    const count = await getCount();
-    setCurrentNoteCount(count);
-  }
 
   const handleRecord = useCallback(async () => {
     if (!isPremium && currentNoteCount >= FREE_NOTE_LIMIT) {
@@ -62,49 +46,34 @@ export default function NotesScreen() {
     router.push('/record');
   }, [isPremium, currentNoteCount]);
 
-  const handleNotePress = useCallback((note: Note) => {
-    router.push(`/note/${note.id}`);
-  }, []);
-
   const handlePlayPause = useCallback((note: Note) => {
     if (playingNoteId === note.id && isPlaying) {
       pauseAudio();
       setPlayingNoteId(null);
-    } else {
-      if (note.audio_path) {
-        playAudio(note.audio_path);
-        setPlayingNoteId(note.id);
-      }
+    } else if (note.audio_path) {
+      playAudio(note.audio_path);
+      setPlayingNoteId(note.id);
     }
   }, [playingNoteId, isPlaying, playAudio, pauseAudio]);
 
   const handleLongPress = useCallback((note: Note) => {
-    Alert.alert(
-      note.title || 'Note',
-      'Choose an action',
-      [
-        {
-          text: note.is_pinned ? 'Unpin' : 'Pin',
-          onPress: () => togglePin(note.id, note.is_pinned),
-        },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            Alert.alert('Delete Note', 'Are you sure?', [
-              { text: 'Cancel', style: 'cancel' },
-              {
-                text: 'Delete',
-                style: 'destructive',
-                onPress: () => removeNote(note.id),
-              },
-            ]);
-          },
-        },
-        { text: 'Cancel', style: 'cancel' },
-      ]
-    );
-  }, [togglePin, removeNote]);
+    Alert.alert(note.title || t('note'), t('chooseAction'), [
+      {
+        text: note.is_pinned ? t('unpin') : t('pin'),
+        onPress: () => togglePin(note.id, note.is_pinned),
+      },
+      {
+        text: t('delete'),
+        style: 'destructive',
+        onPress: () =>
+          Alert.alert(t('deleteNote'), t('areYouSure'), [
+            { text: t('cancel'), style: 'cancel' },
+            { text: t('delete'), style: 'destructive', onPress: () => removeNote(note.id) },
+          ], { cancelable: true }),
+      },
+      { text: t('cancel'), style: 'cancel' },
+    ], { cancelable: true });
+  }, [togglePin, removeNote, t]);
 
   const handleSearch = useCallback((query: string) => {
     setSearchQuery(query);
@@ -114,33 +83,27 @@ export default function NotesScreen() {
   const pinnedNotes = notes.filter((n) => n.is_pinned === 1);
   const recentNotes = notes.filter((n) => n.is_pinned === 0);
 
-  const renderNoteItem = useCallback(
-    ({ item }: { item: Note }) => (
-      <NoteCard
-        note={item}
-        onPress={() => handleNotePress(item)}
-        onPlayPause={() => handlePlayPause(item)}
-        isPlaying={playingNoteId === item.id}
-        onLongPress={() => handleLongPress(item)}
-      />
-    ),
-    [handleNotePress, handlePlayPause, handleLongPress, playingNoteId]
-  );
-
-  const renderSection = (sectionNotes: Note[], title: string) => {
+  const renderSection = (sectionNotes: Note[], label: string) => {
     if (sectionNotes.length === 0) return null;
     return (
       <View style={styles.section}>
-        <Text style={[styles.sectionTitle, { color: theme.textTertiary }]}>
-          {title}
-        </Text>
+        <Text style={[styles.sectionLabel, { color: theme.textTertiary }]}>{label}</Text>
         <FlatList
           data={sectionNotes}
-          renderItem={renderNoteItem}
           keyExtractor={(item) => item.id}
+          renderItem={({ item, index }) => (
+            <NoteCard
+              note={item}
+              index={index}
+              onPress={() => router.push(`/note/${item.id}`)}
+              onPlayPause={() => handlePlayPause(item)}
+              isPlaying={playingNoteId === item.id && isPlaying}
+              onLongPress={() => handleLongPress(item)}
+            />
+          )}
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={styles.horizontalList}
         />
       </View>
     );
@@ -148,52 +111,58 @@ export default function NotesScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
+      {/* Header */}
       <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <Text style={[styles.appName, { color: theme.textPrimary }]}>
-            VoiceNotes
-          </Text>
-        </View>
-        <TouchableOpacity
-          onPress={() => router.push('/settings')}
-          style={styles.settingsButton}
-        >
-          <Ionicons name="settings-outline" size={24} color={theme.textPrimary} />
+        <Text style={[styles.appName, { color: theme.textPrimary, fontFamily: 'Sora_700Bold' }]}>
+          Noted
+        </Text>
+        <TouchableOpacity onPress={() => router.push('/settings')} style={styles.settingsBtn}>
+          <Ionicons name="settings-outline" size={22} color={theme.textPrimary} />
         </TouchableOpacity>
       </View>
 
       <SearchBar value={searchQuery} onChangeText={handleSearch} />
 
+      {/* Notes list */}
       {notes.length === 0 && !isLoading ? (
-        <View style={styles.emptyState}>
-          <Ionicons name="mic-outline" size={64} color={theme.textTertiary} />
-          <Text style={[styles.emptyTitle, { color: theme.textSecondary }]}>
-            No notes yet
+        <View style={styles.empty}>
+          <View style={[styles.emptyIcon, { backgroundColor: theme.isDark ? 'rgba(160,130,240,0.12)' : 'rgba(200,185,240,0.15)' }]}>
+            <Ionicons name="mic-outline" size={40} color={colors.accentPurpleLight} />
+          </View>
+          <Text style={[styles.emptyTitle, { color: theme.textSecondary, fontFamily: 'Sora_700Bold' }]}>
+            {t('noNotesYet')}
           </Text>
-          <Text style={[styles.emptySubtitle, { color: theme.textTertiary }]}>
-            Tap the mic to record your first note
+          <Text style={[styles.emptySubtitle, { color: theme.textTertiary, fontFamily: 'Sora_400Regular' }]}>
+            {t('tapMicFirstNote')}
           </Text>
         </View>
       ) : (
         <FlatList
           data={[]}
           renderItem={null}
-          ListHeaderComponent={() => (
+          ListHeaderComponent={
             <View>
-              {renderSection(pinnedNotes, 'Pinned')}
-              {renderSection(recentNotes, 'Recent')}
+              {renderSection(pinnedNotes, `📌  ${t('pinned')}`)}
+              {pinnedNotes.length > 0 && recentNotes.length > 0 && (
+                <View style={[styles.divider, { backgroundColor: theme.isDark ? 'rgba(255,255,255,0.08)' : 'rgba(200,185,240,0.25)' }]} />
+              )}
+              {renderSection(recentNotes, `🕒  ${t('recent')}`)}
             </View>
-          )}
+          }
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         />
       )}
 
-      <View style={styles.bottomArea}>
-        <AdBanner />
-        <View style={styles.fabContainer}>
+      {/* Bottom: FAB + Ad */}
+      <View style={[styles.bottom, { backgroundColor: theme.background }]}>
+        <View style={styles.fabRow}>
           <RecordButton onPress={handleRecord} />
+          <Text style={[styles.fabLabel, { color: theme.textTertiary, fontFamily: 'Sora_400Regular' }]}>
+            {t('tapToRecord')}
+          </Text>
         </View>
+        <AdBanner />
       </View>
 
       <UpgradeModal visible={showUpgrade} onClose={() => setShowUpgrade(false)} />
@@ -202,70 +171,59 @@ export default function NotesScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
+  container: { flex: 1 },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
   },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  appName: {
-    fontSize: 24,
-    fontWeight: '700',
-  },
-  settingsButton: {
-    padding: spacing.sm,
-  },
-  section: {
-    marginBottom: spacing.lg,
-  },
-  sectionTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
+  appName: { fontSize: 26 },
+  settingsBtn: { padding: spacing.sm },
+  section: { marginBottom: spacing.lg },
+  sectionLabel: {
+    fontSize: 11,
+    letterSpacing: 1.2,
     paddingHorizontal: spacing.lg,
     marginBottom: spacing.sm,
   },
-  listContent: {
-    paddingHorizontal: spacing.lg,
+  horizontalList: { paddingHorizontal: spacing.lg },
+  divider: {
+    height: 1,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.lg,
   },
-  scrollContent: {
-    paddingBottom: 120,
-  },
-  emptyState: {
+  scrollContent: { paddingBottom: 200 },
+  empty: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: spacing.xxl,
+    paddingHorizontal: spacing.xxxl,
+    gap: spacing.md,
   },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    marginTop: spacing.lg,
+  emptyIcon: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
     marginBottom: spacing.sm,
   },
-  emptySubtitle: {
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  bottomArea: {
+  emptyTitle: { fontSize: 18, textAlign: 'center' },
+  emptySubtitle: { fontSize: 14, textAlign: 'center', lineHeight: 22, opacity: 0.8 },
+  bottom: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
+    paddingBottom: spacing.xl,
   },
-  fabContainer: {
+  fabRow: {
     alignItems: 'center',
     paddingVertical: spacing.md,
-    paddingBottom: spacing.xxl,
+    gap: spacing.xs,
   },
+  fabLabel: { fontSize: 12, opacity: 0.7 },
 });

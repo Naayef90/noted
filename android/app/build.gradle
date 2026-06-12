@@ -166,9 +166,17 @@ android {
     }
 }
 
+// ffmpeg-kit binaries were retired from Maven (Jan 2025); use locally bundled AAR
+configurations.all {
+    exclude group: 'com.arthenica', module: 'ffmpeg-kit-min'
+}
+
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
+
+    implementation(name: 'ffmpeg-kit-full-gpl', ext: 'aar')
+    implementation 'com.arthenica:smart-exception-java:0.2.1'
 
     def isGifEnabled = (findProperty('expo.gif.enabled') ?: "") == "true";
     def isWebpEnabled = (findProperty('expo.webp.enabled') ?: "") == "true";

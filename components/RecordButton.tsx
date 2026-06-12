@@ -1,11 +1,9 @@
 import React from 'react';
 import { TouchableOpacity, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, {
-  useAnimatedStyle,
-  withSpring,
-  useSharedValue,
-} from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
+import Animated, { useAnimatedStyle, withSpring, useSharedValue } from 'react-native-reanimated';
+import { colors } from '../constants/theme';
 
 interface RecordButtonProps {
   onPress: () => void;
@@ -21,16 +19,23 @@ export function RecordButton({ onPress, size = 60, disabled }: RecordButtonProps
   }));
 
   return (
-    <Animated.View style={[styles.wrapper, animatedStyle]}>
+    <Animated.View style={[styles.wrapper, animatedStyle, { width: size, height: size, borderRadius: size / 2 }]}>
       <TouchableOpacity
-        onPressIn={() => { scale.value = withSpring(0.92); }}
-        onPressOut={() => { scale.value = withSpring(1); }}
+        onPressIn={() => { scale.value = withSpring(0.92, { damping: 15 }); }}
+        onPressOut={() => { scale.value = withSpring(1, { damping: 15 }); }}
         onPress={onPress}
         disabled={disabled}
-        activeOpacity={0.8}
-        style={[styles.button, { width: size, height: size, borderRadius: size / 2 }]}
+        activeOpacity={1}
+        style={{ width: size, height: size, borderRadius: size / 2 }}
       >
-        <Ionicons name="mic" size={size * 0.45} color="#FFFFFF" />
+        <LinearGradient
+          colors={colors.fabGradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.gradient, { width: size, height: size, borderRadius: size / 2 }]}
+        >
+          <Ionicons name="mic" size={size * 0.42} color="#FFFFFF" />
+        </LinearGradient>
       </TouchableOpacity>
     </Animated.View>
   );
@@ -38,14 +43,13 @@ export function RecordButton({ onPress, size = 60, disabled }: RecordButtonProps
 
 const styles = StyleSheet.create({
   wrapper: {
-    shadowColor: 'rgba(140,110,200,0.35)',
-    shadowOffset: { width: 0, height: 4 },
+    shadowColor: colors.fabShadow,
+    shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 1,
-    shadowRadius: 12,
-    elevation: 8,
+    shadowRadius: 18,
+    elevation: 10,
   },
-  button: {
-    backgroundColor: '#E8621A',
+  gradient: {
     justifyContent: 'center',
     alignItems: 'center',
   },

@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback } from 'react';
+import React, { useEffect, useCallback, useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -6,16 +6,22 @@ import {
   ScrollView,
   StyleSheet,
   Alert,
+  Linking,
+  Platform,
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { refreshWidgets } from '../widget/refreshWidgets';
 import { useTheme } from '../hooks/useTheme';
 import { useSettingsStore } from '../store/settingsStore';
 import { usePremium } from '../hooks/usePremium';
 import { useNotesStore } from '../store/notesStore';
 import { colors, spacing, borderRadius } from '../constants/theme';
 import { fontSizes } from '../constants/theme';
+import { exportAllNotesAsZip } from '../utils/exportHelpers';
+import { useT, APP_LANGUAGES } from '../utils/i18n';
 
 interface SettingRowProps {
   label: string;
@@ -57,6 +63,14 @@ function SettingSection({ title, children }: { title: string; children: React.Re
   );
 }
 
+const LANGUAGES = [
+  { key: 'auto', label: 'Auto-detect', greeting: 'Ready to listen', sub: 'Your language will be detected automatically' },
+  { key: 'en', label: 'English', greeting: 'Hello!', sub: 'Your next recordings will be transcribed in English' },
+  { key: 'ar', label: 'العربية', greeting: '!أهلاً وسهلاً', sub: 'سيتم تفريغ تسجيلاتك القادمة باللغة العربية' },
+  { key: 'fr', label: 'Français', greeting: 'Bonjour !', sub: 'Vos prochains enregistrements seront transcrits en français' },
+  { key: 'es', label: 'Español', greeting: '¡Hola!', sub: 'Tus próximas grabaciones se transcribirán en español' },
+];
+
 export default function SettingsScreen() {
   const theme = useTheme();
   const fontSize = useSettingsStore((s) => s.fontSize);
@@ -72,89 +86,123 @@ export default function SettingsScreen() {
     theme: themeSetting,
     fontSize: fontSizeSetting,
     transcriptionLanguage,
+    appLanguage,
     setTheme,
     setFontSize,
     setTranscriptionLanguage,
+    setAppLanguage,
   } = useSettingsStore();
-  const removeNote = useNotesStore((s) => s.removeNote);
-  const loadNotes = useNotesStore((s) => s.loadNotes);
+  const t = useT();
+  const { clearAllNotes, notes, loadNotes } = useNotesStore();
+  const [langTransition, setLangTransition] = useState<typeof LANGUAGES[number] | null>(null);
+  const langTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     loadProducts();
+    return () => {
+      if (langTimerRef.current) clearTimeout(langTimerRef.current);
+    };
   }, []);
+
+  const handleLanguageChange = useCallback(async (lang: typeof LANGUAGES[number]) => {
+    await setTranscriptionLanguage(lang.key);
+    refreshWidgets();
+
+    setLangTransition(lang);
+    if (langTimerRef.current) clearTimeout(langTimerRef.current);
+    langTimerRef.current = setTimeout(() => setLangTransition(null), 2000);
+  }, [setTranscriptionLanguage]);
 
   const handleClearAllNotes = useCallback(() => {
     Alert.alert(
-      'Clear All Notes',
-      'This will permanently delete all your notes. This action cannot be undone.',
+      t('clearAllNotes'),
+      t('clearAllBody'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('cancel'), style: 'cancel' },
         {
-          text: 'Delete All',
+          text: t('deleteAll'),
           style: 'destructive',
           onPress: async () => {
-            // Delete all notes logic
-            Alert.alert('Done', 'All notes have been cleared.');
+            await clearAllNotes();
+            Alert.alert(t('done'), t('allCleared'));
           },
         },
-      ]
+      ],
+      { cancelable: true }
     );
-  }, []);
+  }, [clearAllNotes, t]);
 
   const handleExportAll = useCallback(async () => {
     if (!isPremium) {
-      Alert.alert('Premium Required', 'Export all notes is a premium feature.');
+      Alert.alert(t('premiumRequired'), t('upgradeToExport'));
       return;
     }
-    // Export all logic would go here
-    Alert.alert('Export', 'Export all notes feature coming soon.');
-  }, [isPremium]);
+    try {
+      await exportAllNotesAsZip(notes);
+    } catch (e) {
+      Alert.alert(t('exportFailed'), t('exportFailedBody'));
+    }
+  }, [isPremium, notes, t]);
+
+  const handlePrivacyPolicy = useCallback(() => {
+    Linking.openURL('https://www.freeprivacypolicy.com/live/voicenotes-privacy');
+  }, []);
+
+  const handleRateApp = useCallback(() => {
+    const url = Platform.select({
+      ios: 'itms-apps://itunes.apple.com/app/id0000000000?action=write-review',
+      android: 'market://details?id=com.fastnote.voicenotes',
+    });
+    if (url) Linking.openURL(url).catch(() => {
+      Alert.alert(t('storeOpenFailed'), t('rateManually'));
+    });
+  }, [t]);
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={styles.backButton}>
           <Ionicons name="chevron-back" size={24} color={theme.textPrimary} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>Settings</Text>
+        <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>{t('settings')}</Text>
         <View style={styles.backButton} />
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
-        <SettingSection title="Account">
+        <SettingSection title={t('account')}>
           <SettingRow
-            label={isPremium ? 'Premium Active' : 'Upgrade to Premium'}
-            value={isPremium ? '✓ Unlimited' : `$${products[0]?.product?.price || '4.99'}`}
+            label={isPremium ? t('premiumActive') : t('upgradeToPremium')}
+            value={isPremium ? t('unlimited') : `$${products[0]?.product?.price || '4.99'}`}
             onPress={isPremium ? undefined : purchasePremium}
           />
-          <SettingRow label="Restore Purchase" onPress={restorePurchases} />
+          <SettingRow label={t('restorePurchase')} onPress={restorePurchases} />
         </SettingSection>
 
-        <SettingSection title="Preferences">
-          <SettingRow label="Theme">
+        <SettingSection title={t('preferences')}>
+          <SettingRow label={t('themeLabel')}>
             <View style={styles.themeOptions}>
-              {(['system', 'light', 'dark'] as const).map((t) => (
+              {(['system', 'light', 'dark'] as const).map((opt) => (
                 <TouchableOpacity
-                  key={t}
+                  key={opt}
                   style={[
                     styles.themeOption,
-                    themeSetting === t && { backgroundColor: colors.primary },
+                    themeSetting === opt && { backgroundColor: colors.primary },
                   ]}
-                  onPress={() => setTheme(t)}
+                  onPress={() => setTheme(opt)}
                 >
                   <Text
                     style={[
                       styles.themeOptionText,
-                      themeSetting === t && { color: '#FFFFFF' },
+                      themeSetting === opt && { color: '#FFFFFF' },
                     ]}
                   >
-                    {t.charAt(0).toUpperCase() + t.slice(1)}
+                    {t(opt)}
                   </Text>
                 </TouchableOpacity>
               ))}
             </View>
           </SettingRow>
-          <SettingRow label="Font Size">
+          <SettingRow label={t('fontSizeLabel')}>
             <View style={styles.themeOptions}>
               {(['small', 'medium', 'large'] as const).map((s) => (
                 <TouchableOpacity
@@ -171,28 +219,51 @@ export default function SettingsScreen() {
                       fontSizeSetting === s && { color: '#FFFFFF' },
                     ]}
                   >
-                    {s.charAt(0).toUpperCase() + s.slice(1)}
+                    {t(s)}
                   </Text>
                 </TouchableOpacity>
               ))}
             </View>
           </SettingRow>
-          <SettingRow label="Transcription Language">
-            <View style={styles.themeOptions}>
-              {[
-                { key: 'auto', label: 'Auto' },
-                { key: 'en', label: 'English' },
-                { key: 'ar', label: 'Arabic' },
-                { key: 'fr', label: 'French' },
-                { key: 'es', label: 'Spanish' },
-              ].map((l) => (
+          <View style={[styles.languageRow, { borderBottomColor: theme.cardBorder }]}>
+            <Text style={[styles.settingLabel, { color: theme.textPrimary }]}>
+              {t('appLanguage')}
+            </Text>
+            <View style={styles.languageOptions}>
+              {APP_LANGUAGES.map((l) => (
+                <TouchableOpacity
+                  key={l.key}
+                  style={[
+                    styles.themeOption,
+                    appLanguage === l.key && { backgroundColor: colors.primary },
+                  ]}
+                  onPress={() => setAppLanguage(l.key)}
+                >
+                  <Text
+                    style={[
+                      styles.themeOptionText,
+                      appLanguage === l.key && { color: '#FFFFFF' },
+                    ]}
+                  >
+                    {l.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+          <View style={[styles.languageRow, { borderBottomColor: theme.cardBorder }]}>
+            <Text style={[styles.settingLabel, { color: theme.textPrimary }]}>
+              {t('transcriptionLanguageLabel')}
+            </Text>
+            <View style={styles.languageOptions}>
+              {LANGUAGES.map((l) => (
                 <TouchableOpacity
                   key={l.key}
                   style={[
                     styles.themeOption,
                     transcriptionLanguage === l.key && { backgroundColor: colors.primary },
                   ]}
-                  onPress={() => setTranscriptionLanguage(l.key)}
+                  onPress={() => handleLanguageChange(l)}
                 >
                   <Text
                     style={[
@@ -205,20 +276,48 @@ export default function SettingsScreen() {
                 </TouchableOpacity>
               ))}
             </View>
-          </SettingRow>
+            <Text style={[styles.languageHint, { color: theme.textTertiary }]}>
+              {t('languageHint')}
+            </Text>
+          </View>
         </SettingSection>
 
-        <SettingSection title="Storage">
-          <SettingRow label="Export All Notes" onPress={handleExportAll} />
-          <SettingRow label="Clear All Notes" isDanger onPress={handleClearAllNotes} />
+        <SettingSection title={t('storage')}>
+          <SettingRow label={t('exportAllNotes')} onPress={handleExportAll} />
+          <SettingRow label={t('clearAllNotes')} isDanger onPress={handleClearAllNotes} />
         </SettingSection>
 
-        <SettingSection title="About">
-          <SettingRow label="App Version" value="1.0.0" />
-          <SettingRow label="Privacy Policy" onPress={() => {}} />
-          <SettingRow label="Rate the App" onPress={() => {}} />
+        <SettingSection title={t('about')}>
+          <SettingRow label={t('appVersion')} value="1.0.0" />
+          <SettingRow label={t('privacyPolicy')} onPress={handlePrivacyPolicy} />
+          <SettingRow label={t('rateApp')} onPress={handleRateApp} />
         </SettingSection>
       </ScrollView>
+
+      {/* Language-change transition overlay */}
+      {langTransition && (
+        <Animated.View
+          entering={FadeIn.duration(250)}
+          exiting={FadeOut.duration(350)}
+          style={[styles.langOverlay, { backgroundColor: theme.background }]}
+        >
+          <View style={[styles.langOverlayIcon, { backgroundColor: theme.isDark ? 'rgba(232,98,26,0.15)' : 'rgba(232,98,26,0.1)' }]}>
+            <Ionicons name="language" size={36} color={colors.primary} />
+          </View>
+          <Text style={[styles.langOverlayGreeting, { color: theme.textPrimary }]}>
+            {langTransition.greeting}
+          </Text>
+          <Text style={[styles.langOverlaySub, { color: theme.textSecondary }]}>
+            {langTransition.sub}
+          </Text>
+          <View style={styles.langOverlayCheckRow}>
+            <Ionicons name="checkmark-circle" size={16} color={colors.success} />
+            <Text style={[styles.langOverlayApplied, { color: theme.textTertiary }]}>
+              {t('changesApplied')}
+            </Text>
+          </View>
+        </Animated.View>
+      )}
     </SafeAreaView>
   );
 }
@@ -279,6 +378,59 @@ const styles = StyleSheet.create({
   themeOptions: {
     flexDirection: 'row',
     gap: spacing.xs,
+  },
+  languageRow: {
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: spacing.sm,
+  },
+  languageOptions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  languageHint: {
+    fontSize: 11,
+    lineHeight: 16,
+    opacity: 0.85,
+  },
+  langOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 40,
+    gap: spacing.md,
+    zIndex: 100,
+  },
+  langOverlayIcon: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: spacing.sm,
+  },
+  langOverlayGreeting: {
+    fontSize: 28,
+    fontFamily: 'Sora_700Bold',
+    textAlign: 'center',
+  },
+  langOverlaySub: {
+    fontSize: 14,
+    fontFamily: 'Sora_400Regular',
+    textAlign: 'center',
+    lineHeight: 21,
+  },
+  langOverlayCheckRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: spacing.lg,
+  },
+  langOverlayApplied: {
+    fontSize: 12,
+    fontFamily: 'Sora_400Regular',
   },
   themeOption: {
     paddingHorizontal: spacing.md,

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "VoiceNotes",
+    "name": "Noted",
     "slug": "voicenotes",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,15 +8,16 @@
     "scheme": "voicenotes",
     "userInterfaceStyle": "automatic",
     "splash": {
+      "image": "./assets/images/splash.png",
+      "resizeMode": "contain",
       "backgroundColor": "#FDF6FF"
     },
-    "assetBundlePatterns": ["**/*"],
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.voicenotes.app",
-      "config": {
-        "googleMobileAdsAppId": "ca-app-pub-XXXXXXXX~XXXXXXXXXX"
-      },
       "infoPlist": {
         "NSMicrophoneUsageDescription": "VoiceNotes needs microphone access to record voice memos.",
         "NSPhotoLibraryAddUsageDescription": "Allow VoiceNotes to save exported notes to your photo library."
@@ -24,24 +25,21 @@
     },
     "android": {
       "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#E8521A"
       },
       "package": "com.voicenotes.app",
-      "config": {
-        "googleMobileAdsAppId": "ca-app-pub-XXXXXXXX~XXXXXXXXXX"
-      },
-      "permissions": ["RECORD_AUDIO"]
+      "permissions": [
+        "RECORD_AUDIO"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
       "expo-router",
       "expo-av",
-      [
-        "react-native-google-mobile-ads",
-        {
-          "androidAppId": "ca-app-pub-XXXXXXXX~XXXXXXXXXX",
-          "iosAppId": "ca-app-pub-XXXXXXXX~XXXXXXXXXX"
-        }
-      ]
+      "expo-font"
     ]
   }
 }

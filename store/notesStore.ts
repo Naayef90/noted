@@ -6,6 +6,7 @@ import {
   insertNote,
   updateNote,
   deleteNote,
+  deleteAllNotes,
   searchNotes,
   getNoteCount,
 } from '../db/database';
@@ -22,6 +23,7 @@ interface NotesState {
   removeNote: (id: string) => Promise<void>;
   togglePin: (id: string, isPinned: number) => Promise<void>;
   getCount: () => Promise<number>;
+  clearAllNotes: () => Promise<void>;
   search: (query: string) => Promise<void>;
   setSearchQuery: (query: string) => void;
 }
@@ -79,6 +81,8 @@ export const useNotesStore = create<NotesState>((set, get) => ({
       set((state) => ({
         notes: state.notes.filter((n) => n.id !== id),
       }));
+      const { useSettingsStore } = require('../store/settingsStore');
+      useSettingsStore.getState().decrementNoteCount();
     } catch (error) {
       console.error('Failed to delete note:', error);
     }
@@ -103,6 +107,15 @@ export const useNotesStore = create<NotesState>((set, get) => ({
       return await getNoteCount();
     } catch {
       return 0;
+    }
+  },
+
+  clearAllNotes: async () => {
+    try {
+      await deleteAllNotes();
+      set({ notes: [] });
+    } catch (error) {
+      console.error('Failed to clear all notes:', error);
     }
   },
 

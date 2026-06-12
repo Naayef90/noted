@@ -1,26 +1,19 @@
 import React from 'react';
-import { View, StyleSheet, Platform } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { useSettingsStore } from '../store/settingsStore';
+import { colors, spacing, radius } from '../constants/theme';
+import { useT } from '../utils/i18n';
 
 export function AdBanner() {
   const isPremium = useSettingsStore((s) => s.isPremium);
-
+  const t = useT();
   if (isPremium) return null;
-
-  // Banner ad placeholder - actual AdMob banner would be rendered here
-  // In production, replace with:
-  // <BannerAd
-  //   unitId={Platform.select({
-  //     android: process.env.EXPO_PUBLIC_ADMOB_BANNER_ANDROID,
-  //     ios: process.env.EXPO_PUBLIC_ADMOB_BANNER_IOS,
-  //   })}
-  //   size={BannerAdSize.BANNER}
-  // />
 
   return (
     <View style={styles.container}>
-      <View style={styles.placeholder}>
-        <View style={styles.adLabel} />
+      <View style={styles.banner}>
+        <Text style={styles.label}>{t('ad')}</Text>
+        <Text style={styles.text}>{t('sponsored')}</Text>
       </View>
     </View>
   );
@@ -29,20 +22,29 @@ export function AdBanner() {
 const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
-    paddingVertical: 4,
+    paddingVertical: spacing.xs,
   },
-  placeholder: {
+  banner: {
     width: 320,
-    height: 50,
-    backgroundColor: 'rgba(200,185,240,0.2)',
-    borderRadius: 8,
-    justifyContent: 'center',
+    height: 48,
+    backgroundColor: colors.adBackground,
+    borderRadius: radius.button,
+    borderWidth: 1,
+    borderColor: colors.adBorder,
+    flexDirection: 'row',
     alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    gap: spacing.sm,
   },
-  adLabel: {
-    width: 80,
-    height: 12,
-    backgroundColor: 'rgba(200,185,240,0.3)',
-    borderRadius: 4,
+  label: {
+    fontSize: 10,
+    fontFamily: 'Sora_700Bold',
+    color: colors.accentPurple,
+    letterSpacing: 0.5,
+  },
+  text: {
+    fontSize: 11,
+    fontFamily: 'Sora_400Regular',
+    color: colors.textTertiary,
   },
 });

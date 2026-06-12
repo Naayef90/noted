@@ -2,10 +2,13 @@ import { create } from 'zustand';
 import { getSetting, setSetting } from '../db/database';
 import { STORE_KEYS } from '../constants/config';
 
+type AppLanguage = 'en' | 'ar' | 'fr' | 'es';
+
 interface SettingsState {
   theme: 'light' | 'dark' | 'system';
   fontSize: 'small' | 'medium' | 'large';
   transcriptionLanguage: string;
+  appLanguage: AppLanguage;
   isPremium: boolean;
   noteCount: number;
 
@@ -13,6 +16,7 @@ interface SettingsState {
   setTheme: (theme: 'light' | 'dark' | 'system') => Promise<void>;
   setFontSize: (size: 'small' | 'medium' | 'large') => Promise<void>;
   setTranscriptionLanguage: (lang: string) => Promise<void>;
+  setAppLanguage: (lang: AppLanguage) => Promise<void>;
   setPremium: (premium: boolean) => Promise<void>;
   incrementNoteCount: () => Promise<void>;
   decrementNoteCount: () => Promise<void>;
@@ -22,6 +26,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   theme: 'system',
   fontSize: 'medium',
   transcriptionLanguage: 'auto',
+  appLanguage: 'en',
   isPremium: false,
   noteCount: 0,
 
@@ -30,6 +35,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       const theme = await getSetting(STORE_KEYS.THEME);
       const fontSize = await getSetting(STORE_KEYS.FONT_SIZE);
       const lang = await getSetting(STORE_KEYS.TRANSCRIPTION_LANGUAGE);
+      const appLang = await getSetting(STORE_KEYS.APP_LANGUAGE);
       const premium = await getSetting(STORE_KEYS.IS_PREMIUM);
       const count = await getSetting(STORE_KEYS.NOTE_COUNT);
 
@@ -37,6 +43,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         theme: (theme as 'light' | 'dark' | 'system') || 'system',
         fontSize: (fontSize as 'small' | 'medium' | 'large') || 'medium',
         transcriptionLanguage: lang || 'auto',
+        appLanguage: (appLang as AppLanguage) || 'en',
         isPremium: premium === 'true',
         noteCount: parseInt(count || '0', 10),
       });
@@ -58,6 +65,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   setTranscriptionLanguage: async (transcriptionLanguage) => {
     await setSetting(STORE_KEYS.TRANSCRIPTION_LANGUAGE, transcriptionLanguage);
     set({ transcriptionLanguage });
+  },
+
+  setAppLanguage: async (appLanguage) => {
+    await setSetting(STORE_KEYS.APP_LANGUAGE, appLanguage);
+    set({ appLanguage });
   },
 
   setPremium: async (isPremium) => {

@@ -1,7 +1,19 @@
 import { useState, useCallback } from 'react';
-import { Platform, Alert } from 'react-native';
+import { Alert } from 'react-native';
 import { useSettingsStore } from '../store/settingsStore';
 import { PRODUCT_ID } from '../constants/config';
+
+// Returns the Purchases module only if RevenueCat has been configured
+// (configure is skipped in _layout.tsx when no API key is set, e.g. in dev).
+async function getConfiguredPurchases(): Promise<any | null> {
+  try {
+    const Purchases = require('react-native-purchases').default;
+    const configured = await Purchases.isConfigured();
+    return configured ? Purchases : null;
+  } catch {
+    return null;
+  }
+}
 
 export function usePremium() {
   const { isPremium, setPremium } = useSettingsStore();
@@ -9,9 +21,13 @@ export function usePremium() {
   const [isLoading, setIsLoading] = useState(false);
 
   const purchasePremium = useCallback(async () => {
+    const Purchases = await getConfiguredPurchases();
+    if (!Purchases) {
+      Alert.alert('Unavailable', 'Purchases are not available right now. Please try again later.');
+      return false;
+    }
     try {
       setIsLoading(true);
-      const Purchases = require('react-native-purchases').default;
       const { customerInfo } = await Purchases.purchaseProduct(PRODUCT_ID);
       const isPremiumUser = customerInfo.entitlements.active['premium'] !== undefined;
       if (isPremiumUser) {
@@ -29,9 +45,13 @@ export function usePremium() {
   }, [setPremium]);
 
   const restorePurchases = useCallback(async () => {
+    const Purchases = await getConfiguredPurchases();
+    if (!Purchases) {
+      Alert.alert('Unavailable', 'Purchases are not available right now. Please try again later.');
+      return false;
+    }
     try {
       setIsLoading(true);
-      const Purchases = require('react-native-purchases').default;
       const { customerInfo } = await Purchases.restorePurchases();
       const isPremiumUser = customerInfo.entitlements.active['premium'] !== undefined;
       if (isPremiumUser) {
@@ -50,27 +70,30 @@ export function usePremium() {
   }, [setPremium]);
 
   const loadProducts = useCallback(async () => {
+    const Purchases = await getConfiguredPurchases();
+    if (!Purchases) return;
     try {
-      const Purchases = require('react-native-purchases').default;
       const offerings = await Purchases.getOfferings();
       if (offerings.current && offerings.current.availablePackages) {
         setProducts(offerings.current.availablePackages);
       }
     } catch (err) {
-      console.error('Failed to load products:', err);
+      // Non-fatal: store not reachable or key misconfigured — UI falls back to default price label
+      console.warn('RevenueCat offerings unavailable:', (err as Error)?.message);
     }
   }, []);
 
   const checkPremiumStatus = useCallback(async () => {
+    const Purchases = await getConfiguredPurchases();
+    if (!Purchases) return;
     try {
-      const Purchases = require('react-native-purchases').default;
       const { customerInfo } = await Purchases.getCustomerInfo();
       const isPremiumUser = customerInfo.entitlements.active['premium'] !== undefined;
       if (isPremiumUser !== isPremium) {
         await setPremium(isPremiumUser);
       }
     } catch (err) {
-      console.error('Failed to check premium status:', err);
+      console.warn('RevenueCat status check failed:', (err as Error)?.message);
     }
   }, [isPremium, setPremium]);
 
